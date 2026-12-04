@@ -1315,7 +1315,7 @@ dev.off()
 ```
 
 ```{r}
-png("Figures/figure6two.png", width = 1440, height = 720)
+png("Figures/figure6two.png", width = 1440, height = 600)
 fig1a_forecasts
 dev.off()
 ```
