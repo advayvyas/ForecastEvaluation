@@ -921,50 +921,52 @@ fig1c_timeseries
 These will be six-in-a-row, similar to the drawing in Slack.
 ```{r}
 raw <- read.csv("Data/raw_data.csv")
-raw_state <- read.csv("Data/state_raw.csv")
 set_horizon <- 0
 
-locations <- c("texas", "austin", "san-antonio",
-               "north-carolina", "nenc", "senc")
+locations <- c(
+  "texas", "austin", "san-antonio",
+  "north-carolina", "nenc", "senc"
+)
 
-local_locations <- c("austin", "san-antonio", "nenc", "senc")
+state_locations <- c("texas", "north-carolina")
+```
 
-prepare_data <- function(data, value_col, type) {
-  data %>%
-    filter(output_type == "quantile",
-           model_id == "epiENGAGE-ensemble_mean",
-           horizon == set_horizon,
-           location %in% local_locations) %>%
-    mutate(output_type_id = as.numeric(output_type_id),
-           date = as.Date(target_end_date)) %>%
-    pivot_wider(names_from = output_type_id,
-                values_from = {{ value_col }},
-                names_prefix = "q_") %>%
-    rename(observed = oracle_value,
-           predicted_value = `q_0.5`,
-           lower = `q_0.025`,
-           upper = `q_0.975`) %>%
-    mutate(forecast_type = type)
-}
+```{r}
+plot_combined <- raw %>%
+  filter(
+    output_type == "quantile",
+    model_id == "epiENGAGE-ensemble_mean",
+    horizon == set_horizon,
+    location %in% locations
+  ) %>%
+  mutate(
+    output_type_id = as.numeric(output_type_id),
+    date = as.Date(target_end_date)
+  ) %>%
+  pivot_wider(
+    names_from = output_type_id,
+    values_from = value,
+    names_prefix = "q_"
+  ) %>%
+  rename(
+    observed = oracle_value,
+    predicted_value = `q_0.5`,
+    lower = `q_0.025`,
+    upper = `q_0.975`
+  ) %>%
+  mutate(
+    forecast_type = if_else(
+      location %in% state_locations,
+      "State", "Local"
+    ),
+    location = factor(location, levels = locations),
+    forecast_type = factor(
+      forecast_type,
+      levels = c("State", "Local")
+    )
+  )
 
-plot_local <- prepare_data(raw, value, "Local")
-plot_state <- prepare_data(raw_state, state_value, "State")
-
-state_panels <- plot_state %>%
-  filter(location %in% c("austin", "nenc")) %>%
-  mutate(location = recode(location,
-                           "austin" = "texas",
-                           "nenc" = "north-carolina"))
-
-plot_combined <- bind_rows(
-  state_panels, plot_state, plot_local
-) %>%
-  mutate(location = factor(location, levels = locations),
-         forecast_type = factor(forecast_type,
-                                levels = c("State", "Local")))
-
-plot_observed <- bind_rows(state_panels, plot_local) %>%
-  mutate(location = factor(location, levels = locations)) %>%
+plot_observed <- plot_combined %>%
   distinct(location, date, .keep_all = TRUE)
 ```
 
@@ -972,9 +974,33 @@ plot_observed <- bind_rows(state_panels, plot_local) %>%
 fig6_oneline <- ggplot(plot_combined, aes(x = date)) +
   geom_ribbon(aes(ymin = lower, ymax = upper, fill = forecast_type, group = forecast_type), alpha = 0.20, color = NA) +
   geom_line(aes(y = predicted_value, color = forecast_type, group = forecast_type), linewidth = 0.9) +
-  geom_point(data = plot_observed, aes(y = observed), color = "#E74C3C", size = 1.5) +  facet_wrap(~location,nrow = 1) +  scale_color_manual(name = NULL,
-    values = c("State" = "black","Local" = "#F39C12"),
-    labels = c("Predicted State","Predicted Local")) +  scale_fill_manual(
+  geom_point(
+  data = plot_observed,
+  aes(
+    y = observed,
+    color = ifelse(
+      location %in% c("texas", "north-carolina"),
+      "State Observed",
+      "Local Observed"
+    )
+  ),
+  size = 1.5
+) +  facet_wrap(~location,nrow = 1) +
+scale_color_manual(
+  name = NULL,
+  values = c(
+    "State" = "black",
+    "Local" = "#F39C12",
+    "State Observed" = "#3498DB",
+    "Local Observed" = "#E74C3C"
+  ),
+  labels = c(
+    "State Forecast",
+    "Local Forecast",
+    "Observed State",
+    "Observed Local"
+  )
+)+  scale_fill_manual(
     name = NULL,
     values = c(
       "State" = "gray50",
